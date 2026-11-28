@@ -1,5 +1,4 @@
 <resources>
     <string name="app_name">Find My Phone (FMP)</string>
     <string name="default_web_client_id" translatable="false">000000000000-placeholder.apps.googleusercontent.com</string>
-    
 </resources>
