@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "750268445844",
+    "project_id": "find-my-phone-fmp",
+    "storage_bucket": "find-my-phone-fmp.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:750268445844:android:d0241d418481eebe72b081",
+        "android_client_info": {
+          "package_name": "com.fmp.findmyphone"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAJ05c9QeKwSbLqcbRqeW6wwGsL5SJt51Q"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
