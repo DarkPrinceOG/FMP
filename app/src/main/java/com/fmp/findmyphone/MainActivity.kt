@@ -1,0 +1,145 @@
+package com.fmp.findmyphone
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import com.fmp.findmyphone.data.SettingsRepository
+import com.fmp.findmyphone.ui.screens.*
+import com.fmp.findmyphone.ui.theme.AmoledBlack
+import com.fmp.findmyphone.ui.theme.FindMyPhoneTheme
+import com.google.firebase.Firebase
+import com.google.firebase.appcheck.appCheck
+import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
+import com.google.firebase.auth.FirebaseAuth
+import kotlinx.coroutines.launch
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        // Initialize App Check Debug
+        try {
+            Firebase.appCheck.installAppCheckProviderFactory(
+                DebugAppCheckProviderFactory.getInstance()
+            )
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+
+        setContent {
+            FindMyPhoneTheme {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = AmoledBlack
+                ) {
+                    val context = applicationContext
+                    val settingsRepo = remember { SettingsRepository(context) }
+                    val settingsFlow = settingsRepo.settingsFlow.collectAsStateWithLifecycle(
+                        initialValue = com.fmp.findmyphone.data.AppSettings(
+                            clapSensitivity = 2,
+                            isListening = true,
+                            ringtoneUri = "",
+                            vibrationEnabled = true,
+                            flashlightEnabled = true,
+                            autoStopMinutes = 2,
+                            scheduleStart = "07:00",
+                            scheduleEnd = "23:00",
+                            scheduleEnabled = false,
+                            smsKeyword = "FMP RING",
+                            pairingCode = "",
+                            pairedUserId = ""
+                        )
+                    )
+
+                    val settings = settingsFlow.value
+                    val navController = rememberNavController()
+                    val scope = rememberCoroutineScope()
+
+                    var currentUser by remember { mutableStateOf(FirebaseAuth.getInstance().currentUser) }
+
+                    val startDestination = if (currentUser != null) "home" else "auth"
+
+                    NavHost(navController = navController, startDestination = startDestination) {
+                        composable("auth") {
+                            AuthScreen(
+                                onSignedIn = {
+                                    currentUser = FirebaseAuth.getInstance().currentUser
+                                    navController.navigate("home") {
+                                        popUpTo("auth") { inclusive = true }
+                                    }
+                                }
+                            )
+                        }
+                        composable("home") {
+                            HomeScreen(
+                                settings = settings,
+                                onUpdateListening = { enabled ->
+                                    scope.launch { settingsRepo.setIsListening(enabled) }
+                                },
+                                onUpdateSensitivity = { sens ->
+                                    scope.launch { settingsRepo.setClapSensitivity(sens) }
+                                },
+                                onNavigatePairing = { navController.navigate("pairing") },
+                                onNavigateSettings = { navController.navigate("settings") },
+                                onNavigateChecklist = { navController.navigate("checklist") }
+                            )
+                        }
+                        composable("pairing") {
+                            PairingScreen(
+                                settings = settings,
+                                onSavePairing = { code, pairedUid ->
+                                    scope.launch { settingsRepo.setPairingData(code, pairedUid) }
+                                },
+                                onBack = { navController.popBackStack() }
+                            )
+                        }
+                        composable("settings") {
+                            SettingsScreen(
+                                settings = settings,
+                                onUpdateVibration = { enabled ->
+                                    scope.launch { settingsRepo.setVibrationEnabled(enabled) }
+                                },
+                                onUpdateFlashlight = { enabled ->
+                                    scope.launch { settingsRepo.setFlashlightEnabled(enabled) }
+                                },
+                                onUpdateAutoStop = { mins ->
+                                    scope.launch { settingsRepo.setAutoStopMinutes(mins) }
+                                },
+                                onUpdateRingtoneUri = { uri ->
+                                    scope.launch { settingsRepo.setRingtoneUri(uri) }
+                                },
+                                onUpdateSchedule = { enabled, start, end ->
+                                    scope.launch { settingsRepo.setSchedule(enabled, start, end) }
+                                },
+                                onUpdateSmsKeyword = { keyword ->
+                                    scope.launch { settingsRepo.setSmsKeyword(keyword) }
+                                },
+                                onSignOut = {
+                                    FirebaseAuth.getInstance().signOut()
+                                    currentUser = null
+                                    navController.navigate("auth") {
+                                        popUpTo("home") { inclusive = true }
+                                    }
+                                },
+                                onBack = { navController.popBackStack() }
+                            )
+                        }
+                        composable("checklist") {
+                            ChecklistScreen(
+                                onBack = { navController.popBackStack() }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

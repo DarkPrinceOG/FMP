@@ -1,0 +1,11 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /pairing_links/{linkId} {
+      allow read, write: if request.auth != nullptr && (resource == null || resource.data.userId == request.auth.uid || resource.data.pairedUserId == request.auth.uid || request.resource.data.userId == request.auth.uid);
+    }
+    match /remote_commands/{cmdId} {
+      allow read, write: if request.auth != nullptr && (resource == null || resource.data.targetUserId == request.auth.uid || resource.data.senderUserId == request.auth.uid || request.resource.data.targetUserId == request.auth.uid || request.resource.data.senderUserId == request.auth.uid);
+    }
+  }
+}

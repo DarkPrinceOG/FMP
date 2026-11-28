@@ -1,0 +1,6 @@
+{
+  "name": "Find My Phone (FMP)",
+  "description": "Minimal AMOLED phone finder with low-power clap detection, DND-bypass alarm, two-phone pairing, and offline SMS trigger.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

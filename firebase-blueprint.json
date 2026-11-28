@@ -1,0 +1,27 @@
+{
+  "entities": {
+    "PairingLink": {
+      "collection": "pairing_links",
+      "description": "Two-phone pairing links for remote alarm triggering",
+      "fields": {
+        "id": { "type": "string", "description": "Pairing code" },
+        "userId": { "type": "string", "description": "Owner user ID" },
+        "pairedUserId": { "type": "string", "description": "Paired device user ID" },
+        "pairedDeviceName": { "type": "string", "description": "Paired phone name" },
+        "lastPing": { "type": "timestamp", "description": "Last ping timestamp" }
+      }
+    },
+    "RemoteCommand": {
+      "collection": "remote_commands",
+      "description": "Remote ring commands between paired phones",
+      "fields": {
+        "id": { "type": "string", "description": "Command ID" },
+        "targetUserId": { "type": "string", "description": "Target device user ID" },
+        "senderUserId": { "type": "string", "description": "Sender device user ID" },
+        "command": { "type": "string", "description": "Command type e.g. RING" },
+        "timestamp": { "type": "timestamp", "description": "Command timestamp" },
+        "status": { "type": "string", "description": "PENDING or EXECUTED" }
+      }
+    }
+  }
+}
