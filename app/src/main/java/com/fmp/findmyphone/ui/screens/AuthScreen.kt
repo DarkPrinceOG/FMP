@@ -4,7 +4,6 @@ import android.content.Context
 import android.util.Log
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -25,18 +24,24 @@ import com.fmp.findmyphone.ui.theme.HairlineBorder
 import com.fmp.findmyphone.ui.theme.MutedGray
 import com.fmp.findmyphone.ui.theme.OffBlack
 import com.fmp.findmyphone.ui.theme.PureWhite
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
 import kotlinx.coroutines.launch
 
 @Composable
-fun AuthScreen(onSignedIn: () -> Unit) {
+fun AuthScreen(onSignedIn: () -> Unit, onSkipOffline: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    val hasFirebase = try {
+        FirebaseApp.getApps(context).isNotEmpty()
+    } catch (e: Exception) {
+        false
+    }
 
     Box(
         modifier = Modifier
@@ -62,7 +67,7 @@ fun AuthScreen(onSignedIn: () -> Unit) {
             Spacer(modifier = Modifier.height(8.dp))
 
             Text(
-                text = "Sign in to sync two-phone pairing & remote ring",
+                text = "Offline-first clap detection & DND alarm engine",
                 color = MutedGray,
                 fontSize = 14.sp,
                 textAlign = TextAlign.Center
@@ -90,62 +95,86 @@ fun AuthScreen(onSignedIn: () -> Unit) {
                         )
                     }
 
-                    Button(
-                        onClick = {
-                            isLoading = true
-                            errorMessage = null
-                            scope.launch {
-                                try {
-                                    val webClientId = context.getString(R.string.default_web_client_id)
-                                    val googleIdOption = GetSignInWithGoogleOption.Builder(webClientId)
-                                        .build()
+                    if (hasFirebase) {
+                        Button(
+                            onClick = {
+                                isLoading = true
+                                errorMessage = null
+                                scope.launch {
+                                    try {
+                                        val webClientId = context.getString(R.string.default_web_client_id)
+                                        val googleIdOption = GetSignInWithGoogleOption.Builder(webClientId)
+                                            .build()
 
-                                    val request = GetCredentialRequest.Builder()
-                                        .addCredentialOption(googleIdOption)
-                                        .build()
+                                        val request = GetCredentialRequest.Builder()
+                                            .addCredentialOption(googleIdOption)
+                                            .build()
 
-                                    val credentialManager = CredentialManager.create(context)
-                                    val result = credentialManager.getCredential(context, request)
-                                    val credential = result.credential
+                                        val credentialManager = CredentialManager.create(context)
+                                        val result = credentialManager.getCredential(context, request)
+                                        val credential = result.credential
 
-                                    val googleIdTokenCredential = com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.createFrom(credential.data)
-                                    val firebaseCred = GoogleAuthProvider.getCredential(googleIdTokenCredential.idToken, null)
+                                        val googleIdTokenCredential = com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.createFrom(credential.data)
+                                        val firebaseCred = GoogleAuthProvider.getCredential(googleIdTokenCredential.idToken, null)
 
-                                    FirebaseAuth.getInstance().signInWithCredential(firebaseCred).await()
-                                    isLoading = false
-                                    onSignedIn()
-                                } catch (e: GetCredentialCancellationException) {
-                                    Log.w("Auth", "Sign in cancelled", e)
-                                    isLoading = false
-                                } catch (e: Exception) {
-                                    Log.e("Auth", "Sign in error", e)
-                                    errorMessage = e.localizedMessage ?: "Sign in failed"
-                                    isLoading = false
+                                        FirebaseAuth.getInstance().signInWithCredential(firebaseCred).await()
+                                        isLoading = false
+                                        onSignedIn()
+                                    } catch (e: GetCredentialCancellationException) {
+                                        Log.w("Auth", "Sign in cancelled", e)
+                                        isLoading = false
+                                    } catch (e: Exception) {
+                                        Log.e("Auth", "Sign in error", e)
+                                        errorMessage = e.localizedMessage ?: "Sign in failed"
+                                        isLoading = false
+                                    }
                                 }
+                            },
+                            enabled = !isLoading,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = PureWhite,
+                                contentColor = AmoledBlack
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(56.dp),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            if (isLoading) {
+                                CircularProgressIndicator(
+                                    color = AmoledBlack,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            } else {
+                                Text(
+                                    text = "Sign in with Google",
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
                             }
-                        },
-                        enabled = !isLoading,
+                        }
+
+                        Spacer(modifier = Modifier.height(16.dp))
+                    }
+
+                    Button(
+                        onClick = onSkipOffline,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = PureWhite,
-                            contentColor = AmoledBlack
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = PureWhite
                         ),
+                        border = BorderStroke(1.dp, HairlineBorder),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(56.dp),
                         shape = RoundedCornerShape(8.dp)
                     ) {
-                        if (isLoading) {
-                            CircularProgressIndicator(
-                                color = AmoledBlack,
-                                modifier = Modifier.size(24.dp)
-                            )
-                        } else {
-                            Text(
-                                text = "Sign in with Google",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
+                        Text(
+                            text = "CONTINUE OFFLINE (NO SIGN-IN)",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.sp
+                        )
                     }
                 }
             }

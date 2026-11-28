@@ -15,6 +15,7 @@ import com.fmp.findmyphone.data.SettingsRepository
 import com.fmp.findmyphone.ui.screens.*
 import com.fmp.findmyphone.ui.theme.AmoledBlack
 import com.fmp.findmyphone.ui.theme.FindMyPhoneTheme
+import com.google.firebase.FirebaseApp
 import com.google.firebase.Firebase
 import com.google.firebase.appcheck.appCheck
 import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
@@ -25,11 +26,13 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Initialize App Check Debug
+        // Initialize Firebase & App Check safely without crashing if unconfigured
         try {
-            Firebase.appCheck.installAppCheckProviderFactory(
-                DebugAppCheckProviderFactory.getInstance()
-            )
+            if (FirebaseApp.getApps(this).isNotEmpty()) {
+                Firebase.appCheck.installAppCheckProviderFactory(
+                    DebugAppCheckProviderFactory.getInstance()
+                )
+            }
         } catch (e: Exception) {
             e.printStackTrace()
         }
@@ -63,7 +66,15 @@ class MainActivity : ComponentActivity() {
                     val navController = rememberNavController()
                     val scope = rememberCoroutineScope()
 
-                    var currentUser by remember { mutableStateOf(FirebaseAuth.getInstance().currentUser) }
+                    val currentUser = try {
+                        if (FirebaseApp.getApps(context).isNotEmpty()) {
+                            FirebaseAuth.getInstance().currentUser
+                        } else {
+                            null
+                        }
+                    } catch (e: Exception) {
+                        null
+                    }
 
                     val startDestination = if (currentUser != null) "home" else "auth"
 
@@ -71,7 +82,11 @@ class MainActivity : ComponentActivity() {
                         composable("auth") {
                             AuthScreen(
                                 onSignedIn = {
-                                    currentUser = FirebaseAuth.getInstance().currentUser
+                                    navController.navigate("home") {
+                                        popUpTo("auth") { inclusive = true }
+                                    }
+                                },
+                                onSkipOffline = {
                                     navController.navigate("home") {
                                         popUpTo("auth") { inclusive = true }
                                     }
@@ -123,8 +138,13 @@ class MainActivity : ComponentActivity() {
                                     scope.launch { settingsRepo.setSmsKeyword(keyword) }
                                 },
                                 onSignOut = {
-                                    FirebaseAuth.getInstance().signOut()
-                                    currentUser = null
+                                    try {
+                                        if (FirebaseApp.getApps(context).isNotEmpty()) {
+                                            FirebaseAuth.getInstance().signOut()
+                                        }
+                                    } catch (e: Exception) {
+                                        e.printStackTrace()
+                                    }
                                     navController.navigate("auth") {
                                         popUpTo("home") { inclusive = true }
                                     }
