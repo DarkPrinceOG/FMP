@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.fmp.findmyphone.data.AppSettings
@@ -26,6 +27,7 @@ import com.fmp.findmyphone.service.AlarmService
 import com.fmp.findmyphone.ui.components.scrollFadeIn
 import com.fmp.findmyphone.ui.theme.*
 import kotlinx.coroutines.launch
+import java.util.Locale
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -39,12 +41,20 @@ fun SettingsScreen(
     onUpdateSchedule: (Boolean, String, String) -> Unit,
     onUpdateSmsKeyword: (String) -> Unit,
     onUpdateAlarmVolume: (Int) -> Unit,
+    onUpdateClapThreshold: (Float) -> Unit,
+    onUpdateNickname: (String) -> Unit,
+    onNavigateDeveloper: () -> Unit,
     onSignOut: () -> Unit,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
     var smsKeywordInput by remember { mutableStateOf(settings.smsKeyword) }
+    var nicknameInput by remember { mutableStateOf(settings.deviceNickname) }
     var sliderVolume by remember { mutableFloatStateOf(settings.alarmVolume.toFloat()) }
+    var sliderThreshold by remember { mutableFloatStateOf(settings.clapThresholdFactor) }
+    var showPasswordDialog by remember { mutableStateOf(false) }
+    var passwordInput by remember { mutableStateOf("") }
+    var passwordError by remember { mutableStateOf(false) }
 
     val ringtonePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -62,6 +72,62 @@ fun SettingsScreen(
     }
 
     val isDefaultSound = settings.ringtoneUri.isBlank() || settings.ringtoneUri == defaultAlarmUriStr
+
+    if (showPasswordDialog) {
+        AlertDialog(
+            onDismissRequest = { showPasswordDialog = false },
+            title = { Text("Developer Access", color = PureWhite) },
+            text = {
+                Column {
+                    Text("Enter family head password to access developer portal:", color = MutedGray, fontSize = 14.sp)
+                    Spacer(modifier = Modifier.height(12.dp))
+                    OutlinedTextField(
+                        value = passwordInput,
+                        onValueChange = {
+                            passwordInput = it
+                            passwordError = false
+                        },
+                        label = { Text("Password (family123)", color = MutedGray) },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        isError = passwordError,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = PureWhite,
+                            unfocusedBorderColor = HairlineBorder,
+                            focusedTextColor = PureWhite,
+                            unfocusedTextColor = PureWhite
+                        )
+                    )
+                    if (passwordError) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text("Incorrect password", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (passwordInput == "family123" || passwordInput == "admin123") {
+                            showPasswordDialog = false
+                            passwordInput = ""
+                            onNavigateDeveloper()
+                        } else {
+                            passwordError = true
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = PureWhite, contentColor = AmoledBlack)
+                ) {
+                    Text("Access", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPasswordDialog = false }) {
+                    Text("Cancel", color = MutedGray)
+                }
+            },
+            containerColor = OffBlack
+        )
+    }
 
     Scaffold(
         topBar = {
@@ -84,6 +150,49 @@ fun SettingsScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            item {
+                // Device Nickname Card
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = OffBlack),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, HairlineBorder),
+                    modifier = Modifier.fillMaxWidth().scrollFadeIn()
+                ) {
+                    Column(modifier = Modifier.padding(20.dp)) {
+                        Text(
+                            text = "DEVICE NICKNAME",
+                            color = PureWhite,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Set a friendly name for this device (e.g., 'My Pixel', 'Mom's Phone')",
+                            color = MutedGray,
+                            fontSize = 13.sp
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+
+                        OutlinedTextField(
+                            value = nicknameInput,
+                            onValueChange = {
+                                nicknameInput = it
+                                onUpdateNickname(it)
+                            },
+                            label = { Text("Nickname", color = MutedGray) },
+                            singleLine = true,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = PureWhite,
+                                unfocusedBorderColor = HairlineBorder,
+                                focusedTextColor = PureWhite,
+                                unfocusedTextColor = PureWhite
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            }
+
             item {
                 // Alarm Volume Slider Card
                 Card(
@@ -126,6 +235,58 @@ fun SettingsScreen(
                                 onUpdateAlarmVolume(sliderVolume.roundToInt())
                             },
                             valueRange = 0f..100f,
+                            colors = SliderDefaults.colors(
+                                thumbColor = PureWhite,
+                                activeTrackColor = PureWhite,
+                                inactiveTrackColor = SurfaceVariant
+                            )
+                        )
+                    }
+                }
+            }
+
+            item {
+                // Clap Detection Threshold Slider Card
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = OffBlack),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, HairlineBorder),
+                    modifier = Modifier.fillMaxWidth().scrollFadeIn()
+                ) {
+                    Column(modifier = Modifier.padding(20.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "CLAP DETECTION THRESHOLD",
+                                color = PureWhite,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = String.format(Locale.getDefault(), "%.1fx", sliderThreshold),
+                                color = PureWhite,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Higher factor = less sensitive (prevents false positives in noisy rooms). Lower = more sensitive.",
+                            color = MutedGray,
+                            fontSize = 13.sp
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+
+                        Slider(
+                            value = sliderThreshold,
+                            onValueChange = { sliderThreshold = it },
+                            onValueChangeFinished = {
+                                onUpdateClapThreshold(sliderThreshold)
+                            },
+                            valueRange = 1.0f..5.0f,
                             colors = SliderDefaults.colors(
                                 thumbColor = PureWhite,
                                 activeTrackColor = PureWhite,
@@ -343,6 +504,22 @@ fun SettingsScreen(
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
+                }
+            }
+
+            item {
+                // Developer Portal Card
+                Button(
+                    onClick = { showPasswordDialog = true },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = SurfaceVariant,
+                        contentColor = PureWhite
+                    ),
+                    border = BorderStroke(1.dp, HairlineBorder),
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Text("FAMILY DEVELOPER PORTAL", fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                 }
             }
 

@@ -47,8 +47,8 @@ class MainActivity : ComponentActivity() {
                     val settingsRepo = remember { SettingsRepository(context) }
                     val settingsFlow = settingsRepo.settingsFlow.collectAsStateWithLifecycle(
                         initialValue = com.fmp.findmyphone.data.AppSettings(
-                            clapSensitivity = 2,
-                            isListening = false, // Default OFF for the first time
+                            clapThresholdFactor = 2.7f,
+                            isListening = false,
                             ringtoneUri = "",
                             vibrationEnabled = true,
                             flashlightEnabled = true,
@@ -59,7 +59,9 @@ class MainActivity : ComponentActivity() {
                             smsKeyword = "FMP RING",
                             pairingCode = "",
                             pairedUserId = "",
-                            alarmVolume = 100
+                            alarmVolume = 100,
+                            hasCompletedAuth = false,
+                            deviceNickname = android.os.Build.MODEL ?: "My Phone"
                         )
                     )
 
@@ -77,17 +79,19 @@ class MainActivity : ComponentActivity() {
                         null
                     }
 
-                    val startDestination = if (currentUser != null) "home" else "auth"
+                    val startDestination = if (currentUser != null || settings.hasCompletedAuth) "home" else "auth"
 
                     NavHost(navController = navController, startDestination = startDestination) {
                         composable("auth") {
                             AuthScreen(
                                 onSignedIn = {
+                                    scope.launch { settingsRepo.setHasCompletedAuth(true) }
                                     navController.navigate("home") {
                                         popUpTo("auth") { inclusive = true }
                                     }
                                 },
                                 onSkipOffline = {
+                                    scope.launch { settingsRepo.setHasCompletedAuth(true) }
                                     navController.navigate("home") {
                                         popUpTo("auth") { inclusive = true }
                                     }
@@ -99,9 +103,6 @@ class MainActivity : ComponentActivity() {
                                 settings = settings,
                                 onUpdateListening = { enabled ->
                                     scope.launch { settingsRepo.setIsListening(enabled) }
-                                },
-                                onUpdateSensitivity = { sens ->
-                                    scope.launch { settingsRepo.setClapSensitivity(sens) }
                                 },
                                 onNavigatePairing = { navController.navigate("pairing") },
                                 onNavigateSettings = { navController.navigate("settings") },
@@ -141,7 +142,15 @@ class MainActivity : ComponentActivity() {
                                 onUpdateAlarmVolume = { volume ->
                                     scope.launch { settingsRepo.setAlarmVolume(volume) }
                                 },
+                                onUpdateClapThreshold = { factor ->
+                                    scope.launch { settingsRepo.setClapThresholdFactor(factor) }
+                                },
+                                onUpdateNickname = { nickname ->
+                                    scope.launch { settingsRepo.setDeviceNickname(nickname) }
+                                },
+                                onNavigateDeveloper = { navController.navigate("developer") },
                                 onSignOut = {
+                                    scope.launch { settingsRepo.setHasCompletedAuth(false) }
                                     try {
                                         if (FirebaseApp.getApps(context).isNotEmpty()) {
                                             FirebaseAuth.getInstance().signOut()
@@ -158,6 +167,12 @@ class MainActivity : ComponentActivity() {
                         }
                         composable("checklist") {
                             ChecklistScreen(
+                                onBack = { navController.popBackStack() }
+                            )
+                        }
+                        composable("developer") {
+                            DeveloperDashboardScreen(
+                                settings = settings,
                                 onBack = { navController.popBackStack() }
                             )
                         }

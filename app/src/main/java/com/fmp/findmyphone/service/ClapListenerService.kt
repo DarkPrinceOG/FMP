@@ -15,11 +15,12 @@ import android.os.IBinder
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.fmp.findmyphone.MainActivity
-import com.fmp.findmyphone.R
 import com.fmp.findmyphone.data.SettingsRepository
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import java.util.Calendar
+import java.util.LinkedList
+import kotlin.math.sqrt
 
 class ClapListenerService : Service() {
 
@@ -63,7 +64,7 @@ class ClapListenerService : Service() {
                 "Clap Listener Service",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Listens for sharp claps in background to find phone"
+                description = "Listens for sharp claps in background using rolling buffer algorithm"
             }
             val manager = getSystemService(NotificationManager::class.java)
             manager?.createNotificationChannel(channel)
@@ -78,7 +79,7 @@ class ClapListenerService : Service() {
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("Find My Phone Active")
-            .setContentText("Listening for double claps...")
+            .setContentText("Rolling buffer clap detection active...")
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentIntent(pendingIntent)
             .setOngoing(true)
@@ -94,7 +95,7 @@ class ClapListenerService : Service() {
             val sampleRate = 16000
             val channelConfig = AudioFormat.CHANNEL_IN_MONO
             val audioFormat = AudioFormat.ENCODING_PCM_16BIT
-            val bufferSize = AudioRecord.getMinBufferSize(sampleRate, channelConfig, audioFormat) * 2
+            val bufferSize = AudioRecord.getMinBufferSize(sampleRate, channelConfig, audioFormat)
 
             try {
                 val record = AudioRecord(
@@ -114,13 +115,22 @@ class ClapListenerService : Service() {
                 record.startRecording()
 
                 val buffer = ShortArray(bufferSize / 2)
+                
+                val rollingWindowSize = 25
+                val energyBuffer = LinkedList<Double>()
+                
                 var lastClapTime = 0L
-                val minClapInterval = 250L
-                val maxClapInterval = 700L
+                val minClapInterval = 300L
+                val maxClapInterval = 750L
+                var inCooldown = false
 
                 while (isListening && isActive) {
-                    // Check active schedule window
                     val settings = settingsRepo.settingsFlow.first()
+                    if (!settings.isListening) {
+                        delay(1000)
+                        continue
+                    }
+
                     if (settings.scheduleEnabled) {
                         if (!isWithinSchedule(settings.scheduleStart, settings.scheduleEnd)) {
                             delay(5000)
@@ -130,42 +140,47 @@ class ClapListenerService : Service() {
 
                     val readSize = record.read(buffer, 0, buffer.size)
                     if (readSize > 0) {
-                        var maxAmplitude = 0.0
+                        var sum = 0.0
                         for (i in 0 until readSize) {
-                            val abs = kotlin.math.abs(buffer[i].toInt())
-                            if (abs > maxAmplitude) {
-                                maxAmplitude = abs.toDouble()
-                            }
+                            val v = buffer[i].toDouble()
+                            sum += v * v
+                        }
+                        val currentRms = sqrt(sum / readSize)
+
+                        energyBuffer.add(currentRms)
+                        if (energyBuffer.size > rollingWindowSize) {
+                            energyBuffer.removeFirst()
                         }
 
-                        // Sensitivity threshold: Low=28000, Medium=22000, High=15000
-                        val threshold = when (settings.clapSensitivity) {
-                            1 -> 28000.0
-                            3 -> 15000.0
-                            else -> 22000.0
-                        }
+                        val noiseFloor = if (energyBuffer.isNotEmpty()) energyBuffer.average() else 500.0
 
-                        if (maxAmplitude > threshold) {
+                        // Use user-defined slider threshold factor (1.0f to 5.0f)
+                        val dynamicThreshold = noiseFloor * settings.clapThresholdFactor
+
+                        if (currentRms > dynamicThreshold && currentRms > 600.0 && !inCooldown) {
                             val now = System.currentTimeMillis()
                             if (lastClapTime == 0L) {
                                 lastClapTime = now
                             } else {
                                 val gap = now - lastClapTime
                                 if (gap in minClapInterval..maxClapInterval) {
-                                    Log.d("ClapService", "Double clap detected! Triggering alarm.")
+                                    Log.d("ClapService", "Rolling buffer verified double-clap! Triggering alarm ONCE.")
                                     triggerAlarm()
                                     lastClapTime = 0L
-                                    delay(2000) // Cooldown
+                                    inCooldown = true
+                                    serviceScope.launch {
+                                        delay(10000)
+                                        inCooldown = false
+                                    }
                                 } else if (gap > maxClapInterval) {
                                     lastClapTime = now
                                 } else {
-                                    // Too fast, ignore or reset
                                     lastClapTime = now
                                 }
                             }
                         }
                     }
-                    delay(50) // CPU friendly polling
+                    delay(35)
                 }
 
                 record.stop()
@@ -173,7 +188,7 @@ class ClapListenerService : Service() {
             } catch (e: SecurityException) {
                 Log.e("ClapService", "Microphone permission missing", e)
             } catch (e: Exception) {
-                Log.e("ClapService", "Error in audio recording loop", e)
+                Log.e("ClapService", "Error in rolling buffer audio loop", e)
             }
         }
     }

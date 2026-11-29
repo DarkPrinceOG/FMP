@@ -1,6 +1,7 @@
 package com.fmp.findmyphone.data
 
 import android.content.Context
+import android.os.Build
 import android.media.RingtoneManager
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.*
@@ -13,19 +14,21 @@ val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "fm
 class SettingsRepository(private val context: Context) {
 
     companion object {
-        val CLAP_SENSITIVITY = intPreferencesKey("clap_sensitivity") // 1: Low, 2: Medium, 3: High
+        val CLAP_THRESHOLD_FACTOR = floatPreferencesKey("clap_threshold_factor")
         val IS_LISTENING = booleanPreferencesKey("is_listening")
         val RINGTONE_URI = stringPreferencesKey("ringtone_uri")
         val VIBRATION_ENABLED = booleanPreferencesKey("vibration_enabled")
         val FLASHLIGHT_ENABLED = booleanPreferencesKey("flashlight_enabled")
-        val AUTO_STOP_MINUTES = intPreferencesKey("auto_stop_minutes") // 1, 2, 5
-        val SCHEDULE_START = stringPreferencesKey("schedule_start") // e.g. "07:00"
-        val SCHEDULE_END = stringPreferencesKey("schedule_end") // e.g. "23:00"
+        val AUTO_STOP_MINUTES = intPreferencesKey("auto_stop_minutes")
+        val SCHEDULE_START = stringPreferencesKey("schedule_start")
+        val SCHEDULE_END = stringPreferencesKey("schedule_end")
         val SCHEDULE_ENABLED = booleanPreferencesKey("schedule_enabled")
         val SMS_KEYWORD = stringPreferencesKey("sms_keyword")
         val PAIRING_CODE = stringPreferencesKey("pairing_code")
         val PAIRED_USER_ID = stringPreferencesKey("paired_user_id")
-        val ALARM_VOLUME = intPreferencesKey("alarm_volume") // 0 to 100
+        val ALARM_VOLUME = intPreferencesKey("alarm_volume")
+        val HAS_COMPLETED_AUTH = booleanPreferencesKey("has_completed_auth")
+        val DEVICE_NICKNAME = stringPreferencesKey("device_nickname")
     }
 
     private val defaultAlarmUri by lazy {
@@ -39,9 +42,9 @@ class SettingsRepository(private val context: Context) {
 
     val settingsFlow: Flow<AppSettings> = context.dataStore.data.map { prefs ->
         AppSettings(
-            clapSensitivity = prefs[CLAP_SENSITIVITY] ?: 2,
-            isListening = prefs[IS_LISTENING] ?: false, // Default OFF for the first time
-            ringtoneUri = prefs[RINGTONE_URI] ?: defaultAlarmUri, // Default built-in alarm sound selected from start
+            clapThresholdFactor = prefs[CLAP_THRESHOLD_FACTOR] ?: 2.7f,
+            isListening = prefs[IS_LISTENING] ?: false,
+            ringtoneUri = prefs[RINGTONE_URI] ?: defaultAlarmUri,
             vibrationEnabled = prefs[VIBRATION_ENABLED] ?: true,
             flashlightEnabled = prefs[FLASHLIGHT_ENABLED] ?: true,
             autoStopMinutes = prefs[AUTO_STOP_MINUTES] ?: 2,
@@ -51,12 +54,14 @@ class SettingsRepository(private val context: Context) {
             smsKeyword = prefs[SMS_KEYWORD] ?: "FMP RING",
             pairingCode = prefs[PAIRING_CODE] ?: "",
             pairedUserId = prefs[PAIRED_USER_ID] ?: "",
-            alarmVolume = prefs[ALARM_VOLUME] ?: 100
+            alarmVolume = prefs[ALARM_VOLUME] ?: 100,
+            hasCompletedAuth = prefs[HAS_COMPLETED_AUTH] ?: false,
+            deviceNickname = prefs[DEVICE_NICKNAME] ?: Build.MODEL ?: "My Phone"
         )
     }
 
-    suspend fun setClapSensitivity(value: Int) {
-        context.dataStore.edit { it[CLAP_SENSITIVITY] = value }
+    suspend fun setClapThresholdFactor(factor: Float) {
+        context.dataStore.edit { it[CLAP_THRESHOLD_FACTOR] = factor }
     }
 
     suspend fun setIsListening(value: Boolean) {
@@ -101,10 +106,18 @@ class SettingsRepository(private val context: Context) {
     suspend fun setAlarmVolume(volume: Int) {
         context.dataStore.edit { it[ALARM_VOLUME] = volume }
     }
+
+    suspend fun setHasCompletedAuth(completed: Boolean) {
+        context.dataStore.edit { it[HAS_COMPLETED_AUTH] = completed }
+    }
+
+    suspend fun setDeviceNickname(nickname: String) {
+        context.dataStore.edit { it[DEVICE_NICKNAME] = nickname }
+    }
 }
 
 data class AppSettings(
-    val clapSensitivity: Int,
+    val clapThresholdFactor: Float,
     val isListening: Boolean,
     val ringtoneUri: String,
     val vibrationEnabled: Boolean,
@@ -116,5 +129,7 @@ data class AppSettings(
     val smsKeyword: String,
     val pairingCode: String,
     val pairedUserId: String,
-    val alarmVolume: Int
+    val alarmVolume: Int,
+    val hasCompletedAuth: Boolean,
+    val deviceNickname: String
 )

@@ -26,7 +26,6 @@ import com.fmp.findmyphone.ui.theme.MutedGray
 import com.fmp.findmyphone.ui.theme.OffBlack
 import com.fmp.findmyphone.ui.theme.PureWhite
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
-import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
 import kotlinx.coroutines.launch
@@ -40,12 +39,6 @@ fun AuthScreen(onSignedIn: () -> Unit, onSkipOffline: () -> Unit) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var isSignUp by remember { mutableStateOf(false) }
-
-    val hasFirebase = try {
-        FirebaseApp.getApps(context).isNotEmpty()
-    } catch (e: Exception) {
-        false
-    }
 
     Box(
         modifier = Modifier
@@ -71,7 +64,7 @@ fun AuthScreen(onSignedIn: () -> Unit, onSkipOffline: () -> Unit) {
             Spacer(modifier = Modifier.height(8.dp))
 
             Text(
-                text = "Sign in to sync pairing or continue offline",
+                text = "Sign in to sync family devices or continue offline",
                 color = MutedGray,
                 fontSize = 14.sp,
                 textAlign = TextAlign.Center
@@ -99,144 +92,142 @@ fun AuthScreen(onSignedIn: () -> Unit, onSkipOffline: () -> Unit) {
                         )
                     }
 
-                    if (hasFirebase) {
-                        // Email & Password Inputs
-                        OutlinedTextField(
-                            value = email,
-                            onValueChange = { email = it },
-                            label = { Text("Email", color = MutedGray) },
-                            singleLine = true,
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = PureWhite,
-                                unfocusedBorderColor = HairlineBorder,
-                                focusedTextColor = PureWhite,
-                                unfocusedTextColor = PureWhite
-                            ),
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                    // Email & Password Inputs
+                    OutlinedTextField(
+                        value = email,
+                        onValueChange = { email = it },
+                        label = { Text("Email", color = MutedGray) },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = PureWhite,
+                            unfocusedBorderColor = HairlineBorder,
+                            focusedTextColor = PureWhite,
+                            unfocusedTextColor = PureWhite
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
 
-                        Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
 
-                        OutlinedTextField(
-                            value = password,
-                            onValueChange = { password = it },
-                            label = { Text("Password", color = MutedGray) },
-                            singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = PureWhite,
-                                unfocusedBorderColor = HairlineBorder,
-                                focusedTextColor = PureWhite,
-                                unfocusedTextColor = PureWhite
-                            ),
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = { password = it },
+                        label = { Text("Password", color = MutedGray) },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = PureWhite,
+                            unfocusedBorderColor = HairlineBorder,
+                            focusedTextColor = PureWhite,
+                            unfocusedTextColor = PureWhite
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
 
-                        Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(16.dp))
 
-                        Button(
-                            onClick = {
-                                if (email.isBlank() || password.isBlank()) {
-                                    errorMessage = "Please enter email and password"
-                                    return@Button
-                                }
-                                isLoading = true
-                                errorMessage = null
-                                scope.launch {
-                                    try {
-                                        val auth = FirebaseAuth.getInstance()
-                                        if (isSignUp) {
-                                            auth.createUserWithEmailAndPassword(email, password).await()
-                                        } else {
-                                            auth.signInWithEmailAndPassword(email, password).await()
-                                        }
-                                        isLoading = false
-                                        onSignedIn()
-                                    } catch (e: Exception) {
-                                        Log.e("Auth", "Email auth error", e)
-                                        errorMessage = e.localizedMessage ?: "Authentication failed"
-                                        isLoading = false
-                                    }
-                                }
-                            },
-                            enabled = !isLoading,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = PureWhite,
-                                contentColor = AmoledBlack
-                            ),
-                            modifier = Modifier.fillMaxWidth().height(50.dp),
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            if (isLoading) {
-                                CircularProgressIndicator(color = AmoledBlack, modifier = Modifier.size(22.dp))
-                            } else {
-                                Text(if (isSignUp) "Sign Up with Email" else "Sign In with Email", fontWeight = FontWeight.Bold)
+                    Button(
+                        onClick = {
+                            if (email.isBlank() || password.isBlank()) {
+                                errorMessage = "Please enter email and password"
+                                return@Button
                             }
-                        }
-
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        TextButton(onClick = { isSignUp = !isSignUp }) {
-                            Text(
-                                text = if (isSignUp) "Already have an account? Sign In" else "Need an account? Sign Up",
-                                color = MutedGray,
-                                fontSize = 13.sp
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Divider(color = HairlineBorder, thickness = 1.dp)
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        // Google Sign-In Button
-                        Button(
-                            onClick = {
-                                isLoading = true
-                                errorMessage = null
-                                scope.launch {
-                                    try {
-                                        val webClientId = context.getString(R.string.default_web_client_id)
-                                        val googleIdOption = GetSignInWithGoogleOption.Builder(webClientId)
-                                            .build()
-
-                                        val request = GetCredentialRequest.Builder()
-                                            .addCredentialOption(googleIdOption)
-                                            .build()
-
-                                        val credentialManager = CredentialManager.create(context)
-                                        val result = credentialManager.getCredential(context, request)
-                                        val credential = result.credential
-
-                                        val googleIdTokenCredential = com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.createFrom(credential.data)
-                                        val firebaseCred = GoogleAuthProvider.getCredential(googleIdTokenCredential.idToken, null)
-
-                                        FirebaseAuth.getInstance().signInWithCredential(firebaseCred).await()
-                                        isLoading = false
-                                        onSignedIn()
-                                    } catch (e: GetCredentialCancellationException) {
-                                        Log.w("Auth", "Sign in cancelled", e)
-                                        isLoading = false
-                                    } catch (e: Exception) {
-                                        Log.e("Auth", "Google sign in error", e)
-                                        errorMessage = "Google sign-in requires configured client ID. Use Email/Password above."
-                                        isLoading = false
+                            isLoading = true
+                            errorMessage = null
+                            scope.launch {
+                                try {
+                                    val auth = FirebaseAuth.getInstance()
+                                    if (isSignUp) {
+                                        auth.createUserWithEmailAndPassword(email, password).await()
+                                    } else {
+                                        auth.signInWithEmailAndPassword(email, password).await()
                                     }
+                                    isLoading = false
+                                    onSignedIn()
+                                } catch (e: Exception) {
+                                    Log.e("Auth", "Email auth error", e)
+                                    errorMessage = e.localizedMessage ?: "Authentication failed"
+                                    isLoading = false
                                 }
-                            },
-                            enabled = !isLoading,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = OffBlack,
-                                contentColor = PureWhite
-                            ),
-                            border = BorderStroke(1.dp, HairlineBorder),
-                            modifier = Modifier.fillMaxWidth().height(50.dp),
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Text("Sign in with Google", fontWeight = FontWeight.Bold)
+                            }
+                        },
+                        enabled = !isLoading,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = PureWhite,
+                            contentColor = AmoledBlack
+                        ),
+                        modifier = Modifier.fillMaxWidth().height(50.dp),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        if (isLoading) {
+                            CircularProgressIndicator(color = AmoledBlack, modifier = Modifier.size(22.dp))
+                        } else {
+                            Text(if (isSignUp) "Sign Up with Email" else "Sign In with Email", fontWeight = FontWeight.Bold)
                         }
-
-                        Spacer(modifier = Modifier.height(16.dp))
                     }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    TextButton(onClick = { isSignUp = !isSignUp }) {
+                        Text(
+                            text = if (isSignUp) "Already have an account? Sign In" else "Need an account? Sign Up",
+                            color = MutedGray,
+                            fontSize = 13.sp
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+                    HorizontalDivider(color = HairlineBorder, thickness = 1.dp)
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // Google Sign-In Button
+                    Button(
+                        onClick = {
+                            isLoading = true
+                            errorMessage = null
+                            scope.launch {
+                                try {
+                                    val webClientId = context.getString(R.string.default_web_client_id)
+                                    val googleIdOption = GetSignInWithGoogleOption.Builder(webClientId)
+                                        .build()
+
+                                    val request = GetCredentialRequest.Builder()
+                                        .addCredentialOption(googleIdOption)
+                                        .build()
+
+                                    val credentialManager = CredentialManager.create(context)
+                                    val result = credentialManager.getCredential(context, request)
+                                    val credential = result.credential
+
+                                    val googleIdTokenCredential = com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.createFrom(credential.data)
+                                    val firebaseCred = GoogleAuthProvider.getCredential(googleIdTokenCredential.idToken, null)
+
+                                    FirebaseAuth.getInstance().signInWithCredential(firebaseCred).await()
+                                    isLoading = false
+                                    onSignedIn()
+                                } catch (e: GetCredentialCancellationException) {
+                                    Log.w("Auth", "Sign in cancelled", e)
+                                    isLoading = false
+                                } catch (e: Exception) {
+                                    Log.e("Auth", "Google sign in error", e)
+                                    errorMessage = "Google sign-in requires configured client ID. Use Email/Password above."
+                                    isLoading = false
+                                }
+                            }
+                        },
+                        enabled = !isLoading,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = OffBlack,
+                            contentColor = PureWhite
+                        ),
+                        border = BorderStroke(1.dp, HairlineBorder),
+                        modifier = Modifier.fillMaxWidth().height(50.dp),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text("Sign in with Google", fontWeight = FontWeight.Bold)
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
 
                     Button(
                         onClick = onSkipOffline,

@@ -7,7 +7,9 @@ class FmpApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         try {
-            FirebaseApp.initializeApp(this)
+            if (FirebaseApp.getApps(this).isEmpty()) {
+                FirebaseApp.initializeApp(this)
+            }
         } catch (e: Exception) {
             e.printStackTrace()
         }

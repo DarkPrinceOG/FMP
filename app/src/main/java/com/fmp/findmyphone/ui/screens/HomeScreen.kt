@@ -24,13 +24,13 @@ import com.fmp.findmyphone.ui.components.scrollFadeIn
 import com.fmp.findmyphone.ui.theme.*
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     settings: AppSettings,
     onUpdateListening: (Boolean) -> Unit,
-    onUpdateSensitivity: (Int) -> Unit,
     onNavigatePairing: () -> Unit,
     onNavigateSettings: () -> Unit,
     onNavigateChecklist: () -> Unit
@@ -120,7 +120,7 @@ fun HomeScreen(
             }
 
             item {
-                // Sensitivity Card
+                // Status / Threshold Card
                 Card(
                     colors = CardDefaults.cardColors(containerColor = OffBlack),
                     shape = RoundedCornerShape(12.dp),
@@ -129,34 +129,29 @@ fun HomeScreen(
                         .fillMaxWidth()
                         .scrollFadeIn()
                 ) {
-                    Column(modifier = Modifier.padding(20.dp)) {
-                        Text(
-                            text = "CLAP SENSITIVITY",
-                            color = PureWhite,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            val levels = listOf(1 to "Low", 2 to "Medium", 3 to "High")
-                            levels.forEach { (valInt, label) ->
-                                val selected = settings.clapSensitivity == valInt
-                                Button(
-                                    onClick = { onUpdateSensitivity(valInt) },
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = if (selected) PureWhite else SurfaceVariant,
-                                        contentColor = if (selected) AmoledBlack else PureWhite
-                                    ),
-                                    border = if (!selected) BorderStroke(1.dp, HairlineBorder) else null,
-                                    modifier = Modifier.weight(1.5f).height(48.dp),
-                                    shape = RoundedCornerShape(8.dp)
-                                ) {
-                                    Text(label, fontWeight = FontWeight.Bold)
-                                }
-                            }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(
+                                text = "CLAP SENSITIVITY FACTOR",
+                                color = PureWhite,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = String.format(Locale.getDefault(), "Threshold: %.1fx (Adjust in Settings)", settings.clapThresholdFactor),
+                                color = MutedGray,
+                                fontSize = 13.sp
+                            )
+                        }
+                        IconButton(onClick = onNavigateSettings) {
+                            Icon(Icons.Default.Tune, contentDescription = "Tune", tint = PureWhite)
                         }
                     }
                 }
