@@ -48,7 +48,7 @@ class MainActivity : ComponentActivity() {
                     val settingsFlow = settingsRepo.settingsFlow.collectAsStateWithLifecycle(
                         initialValue = com.fmp.findmyphone.data.AppSettings(
                             clapSensitivity = 2,
-                            isListening = true,
+                            isListening = false, // Default OFF for the first time
                             ringtoneUri = "",
                             vibrationEnabled = true,
                             flashlightEnabled = true,
@@ -58,7 +58,8 @@ class MainActivity : ComponentActivity() {
                             scheduleEnabled = false,
                             smsKeyword = "FMP RING",
                             pairingCode = "",
-                            pairedUserId = ""
+                            pairedUserId = "",
+                            alarmVolume = 100
                         )
                     )
 
@@ -136,6 +137,9 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onUpdateSmsKeyword = { keyword ->
                                     scope.launch { settingsRepo.setSmsKeyword(keyword) }
+                                },
+                                onUpdateAlarmVolume = { volume ->
+                                    scope.launch { settingsRepo.setAlarmVolume(volume) }
                                 },
                                 onSignOut = {
                                     try {

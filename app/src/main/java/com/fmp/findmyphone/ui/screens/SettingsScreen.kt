@@ -1,6 +1,9 @@
 package com.fmp.findmyphone.ui.screens
 
+import android.content.Intent
+import android.media.RingtoneManager
 import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -9,7 +12,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -19,9 +22,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.fmp.findmyphone.data.AppSettings
+import com.fmp.findmyphone.service.AlarmService
 import com.fmp.findmyphone.ui.components.scrollFadeIn
 import com.fmp.findmyphone.ui.theme.*
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -33,11 +38,13 @@ fun SettingsScreen(
     onUpdateRingtoneUri: (String) -> Unit,
     onUpdateSchedule: (Boolean, String, String) -> Unit,
     onUpdateSmsKeyword: (String) -> Unit,
+    onUpdateAlarmVolume: (Int) -> Unit,
     onSignOut: () -> Unit,
     onBack: () -> Unit
 ) {
-    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     var smsKeywordInput by remember { mutableStateOf(settings.smsKeyword) }
+    var sliderVolume by remember { mutableFloatStateOf(settings.alarmVolume.toFloat()) }
 
     val ringtonePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -45,13 +52,24 @@ fun SettingsScreen(
         uri?.let { onUpdateRingtoneUri(it.toString()) }
     }
 
+    val defaultAlarmUriStr = remember {
+        try {
+            (RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE))?.toString() ?: ""
+        } catch (e: Exception) {
+            ""
+        }
+    }
+
+    val isDefaultSound = settings.ringtoneUri.isBlank() || settings.ringtoneUri == defaultAlarmUriStr
+
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("SETTINGS & CUSTOMIZATION", fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = PureWhite)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = PureWhite)
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = AmoledBlack)
@@ -66,6 +84,58 @@ fun SettingsScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            item {
+                // Alarm Volume Slider Card
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = OffBlack),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, HairlineBorder),
+                    modifier = Modifier.fillMaxWidth().scrollFadeIn()
+                ) {
+                    Column(modifier = Modifier.padding(20.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "ALARM VOLUME",
+                                color = PureWhite,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "${sliderVolume.roundToInt()}%",
+                                color = PureWhite,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Adjust alarm volume level (0% to 100% DND bypass)",
+                            color = MutedGray,
+                            fontSize = 13.sp
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+
+                        Slider(
+                            value = sliderVolume,
+                            onValueChange = { sliderVolume = it },
+                            onValueChangeFinished = {
+                                onUpdateAlarmVolume(sliderVolume.roundToInt())
+                            },
+                            valueRange = 0f..100f,
+                            colors = SliderDefaults.colors(
+                                thumbColor = PureWhite,
+                                activeTrackColor = PureWhite,
+                                inactiveTrackColor = SurfaceVariant
+                            )
+                        )
+                    }
+                }
+            }
+
             item {
                 // Alarm Effects Card
                 Card(
@@ -121,7 +191,7 @@ fun SettingsScreen(
             }
 
             item {
-                // Ringtone Picker Card
+                // Ringtone Picker Card & Test Alarm Button
                 Card(
                     colors = CardDefaults.cardColors(containerColor = OffBlack),
                     shape = RoundedCornerShape(12.dp),
@@ -137,7 +207,7 @@ fun SettingsScreen(
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = if (settings.ringtoneUri.isNotBlank()) "Custom ringtone selected" else "Using default high-volume alarm sound",
+                            text = if (isDefaultSound) "Using built-in Default Alarm Sound (Active)" else "Custom audio file selected",
                             color = MutedGray,
                             fontSize = 13.sp
                         )
@@ -154,6 +224,39 @@ fun SettingsScreen(
                             shape = RoundedCornerShape(8.dp)
                         ) {
                             Text("CHOOSE CUSTOM AUDIO FILE", fontWeight = FontWeight.Bold)
+                        }
+
+                        if (!isDefaultSound) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            TextButton(
+                                onClick = { onUpdateRingtoneUri(defaultAlarmUriStr) },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Reset to Default Alarm Sound", color = MutedGray)
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        Button(
+                            onClick = {
+                                val intent = Intent(context, AlarmService::class.java).apply {
+                                    action = "ACTION_TEST_ALARM"
+                                }
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                    context.startForegroundService(intent)
+                                } else {
+                                    context.startService(intent)
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = PureWhite,
+                                contentColor = AmoledBlack
+                            ),
+                            modifier = Modifier.fillMaxWidth().height(52.dp),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Text("TEST ALARM (5 SECS)", fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                         }
                     }
                 }

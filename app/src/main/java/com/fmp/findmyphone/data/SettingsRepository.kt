@@ -1,6 +1,7 @@
 package com.fmp.findmyphone.data
 
 import android.content.Context
+import android.media.RingtoneManager
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
@@ -24,13 +25,23 @@ class SettingsRepository(private val context: Context) {
         val SMS_KEYWORD = stringPreferencesKey("sms_keyword")
         val PAIRING_CODE = stringPreferencesKey("pairing_code")
         val PAIRED_USER_ID = stringPreferencesKey("paired_user_id")
+        val ALARM_VOLUME = intPreferencesKey("alarm_volume") // 0 to 100
+    }
+
+    private val defaultAlarmUri by lazy {
+        try {
+            (RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE))?.toString() ?: ""
+        } catch (e: Exception) {
+            ""
+        }
     }
 
     val settingsFlow: Flow<AppSettings> = context.dataStore.data.map { prefs ->
         AppSettings(
             clapSensitivity = prefs[CLAP_SENSITIVITY] ?: 2,
-            isListening = prefs[IS_LISTENING] ?: true,
-            ringtoneUri = prefs[RINGTONE_URI] ?: "",
+            isListening = prefs[IS_LISTENING] ?: false, // Default OFF for the first time
+            ringtoneUri = prefs[RINGTONE_URI] ?: defaultAlarmUri, // Default built-in alarm sound selected from start
             vibrationEnabled = prefs[VIBRATION_ENABLED] ?: true,
             flashlightEnabled = prefs[FLASHLIGHT_ENABLED] ?: true,
             autoStopMinutes = prefs[AUTO_STOP_MINUTES] ?: 2,
@@ -39,7 +50,8 @@ class SettingsRepository(private val context: Context) {
             scheduleEnabled = prefs[SCHEDULE_ENABLED] ?: false,
             smsKeyword = prefs[SMS_KEYWORD] ?: "FMP RING",
             pairingCode = prefs[PAIRING_CODE] ?: "",
-            pairedUserId = prefs[PAIRED_USER_ID] ?: ""
+            pairedUserId = prefs[PAIRED_USER_ID] ?: "",
+            alarmVolume = prefs[ALARM_VOLUME] ?: 100
         )
     }
 
@@ -85,6 +97,10 @@ class SettingsRepository(private val context: Context) {
             it[PAIRED_USER_ID] = pairedUserId
         }
     }
+
+    suspend fun setAlarmVolume(volume: Int) {
+        context.dataStore.edit { it[ALARM_VOLUME] = volume }
+    }
 }
 
 data class AppSettings(
@@ -99,5 +115,6 @@ data class AppSettings(
     val scheduleEnabled: Boolean,
     val smsKeyword: String,
     val pairingCode: String,
-    val pairedUserId: String
+    val pairedUserId: String,
+    val alarmVolume: Int
 )

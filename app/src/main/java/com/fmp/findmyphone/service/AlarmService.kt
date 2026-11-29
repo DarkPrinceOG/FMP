@@ -68,13 +68,17 @@ class AlarmService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == "ACTION_STOP_ALARM") {
+        val action = intent?.action
+
+        if (action == "ACTION_STOP_ALARM") {
             stopAlarmAndRestore()
             stopSelf()
             return START_NOT_STICKY
         }
 
-        val notification = createAlarmNotification()
+        val isTest = action == "ACTION_TEST_ALARM"
+
+        val notification = createAlarmNotification(isTest)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
         } else {
@@ -83,14 +87,16 @@ class AlarmService : Service() {
 
         if (!isAlarmActive) {
             isAlarmActive = true
-            startAlarmSequence()
+            startAlarmSequence(isTest)
         }
 
-        // Launch full screen activity
-        val fullScreenIntent = Intent(this, AlarmActiveActivity::class.java).apply {
-            setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        // Only launch full screen activity for real alarms, not for 5-sec tests
+        if (!isTest) {
+            val fullScreenIntent = Intent(this, AlarmActiveActivity::class.java).apply {
+                setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            }
+            startActivity(fullScreenIntent)
         }
-        startActivity(fullScreenIntent)
 
         return START_STICKY
     }
@@ -110,7 +116,7 @@ class AlarmService : Service() {
         }
     }
 
-    private fun createAlarmNotification(): Notification {
+    private fun createAlarmNotification(isTest: Boolean): Notification {
         val stopIntent = Intent(this, AlarmService::class.java).apply {
             action = "ACTION_STOP_ALARM"
         }
@@ -119,29 +125,33 @@ class AlarmService : Service() {
         )
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("FIND MY PHONE - ALARM RINGING")
+            .setContentTitle(if (isTest) "FMP - TESTING ALARM (5s)" else "FIND MY PHONE - ALARM RINGING")
             .setContentText("Tap to stop alarm")
             .setSmallIcon(android.R.drawable.ic_lock_silent_mode_off)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
-            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "STOP ALARM", stopPendingIntent)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "STOP", stopPendingIntent)
             .setOngoing(true)
             .build()
     }
 
-    private fun startAlarmSequence() {
+    private fun startAlarmSequence(isTest: Boolean) {
         serviceScope.launch {
             val settingsRepo = SettingsRepository(applicationContext)
             val settings = settingsRepo.settingsFlow.first()
 
-            // 1. Force max volume on STREAM_ALARM
+            // 1. Set volume based on alarmVolume setting (0-100%)
             val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
             previousAlarmVolume = audioManager.getStreamVolume(AudioManager.STREAM_ALARM)
             previousRingVolume = audioManager.getStreamVolume(AudioManager.STREAM_RING)
 
             val maxAlarmVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_ALARM)
-            audioManager.setStreamVolume(AudioManager.STREAM_ALARM, maxAlarmVol, 0)
-            audioManager.setStreamVolume(AudioManager.STREAM_RING, audioManager.getStreamMaxVolume(AudioManager.STREAM_RING), 0)
+            val targetAlarmVol = ((maxAlarmVol * settings.alarmVolume) / 100f).toInt().coerceIn(0, maxAlarmVol)
+            audioManager.setStreamVolume(AudioManager.STREAM_ALARM, targetAlarmVol, 0)
+
+            val maxRingVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_RING)
+            val targetRingVol = ((maxRingVol * settings.alarmVolume) / 100f).toInt().coerceIn(0, maxRingVol)
+            audioManager.setStreamVolume(AudioManager.STREAM_RING, targetRingVol, 0)
 
             // 2. Play Audio
             try {
@@ -208,8 +218,8 @@ class AlarmService : Service() {
                 }
             }
 
-            // 5. Auto-stop timer (1, 2, or 5 minutes)
-            val stopMillis = settings.autoStopMinutes * 60 * 1000L
+            // 5. Auto-stop timer (5 seconds for test, or user setting for real alarm)
+            val stopMillis = if (isTest) 5000L else settings.autoStopMinutes * 60 * 1000L
             autoStopJob = serviceScope.launch {
                 delay(stopMillis)
                 stopAlarmAndRestore()

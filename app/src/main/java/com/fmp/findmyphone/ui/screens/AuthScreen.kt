@@ -12,6 +12,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -36,6 +37,9 @@ fun AuthScreen(onSignedIn: () -> Unit, onSkipOffline: () -> Unit) {
     val scope = rememberCoroutineScope()
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var isSignUp by remember { mutableStateOf(false) }
 
     val hasFirebase = try {
         FirebaseApp.getApps(context).isNotEmpty()
@@ -67,13 +71,13 @@ fun AuthScreen(onSignedIn: () -> Unit, onSkipOffline: () -> Unit) {
             Spacer(modifier = Modifier.height(8.dp))
 
             Text(
-                text = "Offline-first clap detection & DND alarm engine",
+                text = "Sign in to sync pairing or continue offline",
                 color = MutedGray,
                 fontSize = 14.sp,
                 textAlign = TextAlign.Center
             )
 
-            Spacer(modifier = Modifier.height(48.dp))
+            Spacer(modifier = Modifier.height(32.dp))
 
             Card(
                 colors = CardDefaults.cardColors(containerColor = OffBlack),
@@ -82,7 +86,7 @@ fun AuthScreen(onSignedIn: () -> Unit, onSkipOffline: () -> Unit) {
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
-                    modifier = Modifier.padding(24.dp),
+                    modifier = Modifier.padding(20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     if (errorMessage != null) {
@@ -91,11 +95,100 @@ fun AuthScreen(onSignedIn: () -> Unit, onSkipOffline: () -> Unit) {
                             color = MaterialTheme.colorScheme.error,
                             fontSize = 13.sp,
                             textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(bottom = 16.dp)
+                            modifier = Modifier.padding(bottom = 12.dp)
                         )
                     }
 
                     if (hasFirebase) {
+                        // Email & Password Inputs
+                        OutlinedTextField(
+                            value = email,
+                            onValueChange = { email = it },
+                            label = { Text("Email", color = MutedGray) },
+                            singleLine = true,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = PureWhite,
+                                unfocusedBorderColor = HairlineBorder,
+                                focusedTextColor = PureWhite,
+                                unfocusedTextColor = PureWhite
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        OutlinedTextField(
+                            value = password,
+                            onValueChange = { password = it },
+                            label = { Text("Password", color = MutedGray) },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = PureWhite,
+                                unfocusedBorderColor = HairlineBorder,
+                                focusedTextColor = PureWhite,
+                                unfocusedTextColor = PureWhite
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        Spacer(modifier = Modifier.height(16.dp))
+
+                        Button(
+                            onClick = {
+                                if (email.isBlank() || password.isBlank()) {
+                                    errorMessage = "Please enter email and password"
+                                    return@Button
+                                }
+                                isLoading = true
+                                errorMessage = null
+                                scope.launch {
+                                    try {
+                                        val auth = FirebaseAuth.getInstance()
+                                        if (isSignUp) {
+                                            auth.createUserWithEmailAndPassword(email, password).await()
+                                        } else {
+                                            auth.signInWithEmailAndPassword(email, password).await()
+                                        }
+                                        isLoading = false
+                                        onSignedIn()
+                                    } catch (e: Exception) {
+                                        Log.e("Auth", "Email auth error", e)
+                                        errorMessage = e.localizedMessage ?: "Authentication failed"
+                                        isLoading = false
+                                    }
+                                }
+                            },
+                            enabled = !isLoading,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = PureWhite,
+                                contentColor = AmoledBlack
+                            ),
+                            modifier = Modifier.fillMaxWidth().height(50.dp),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            if (isLoading) {
+                                CircularProgressIndicator(color = AmoledBlack, modifier = Modifier.size(22.dp))
+                            } else {
+                                Text(if (isSignUp) "Sign Up with Email" else "Sign In with Email", fontWeight = FontWeight.Bold)
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        TextButton(onClick = { isSignUp = !isSignUp }) {
+                            Text(
+                                text = if (isSignUp) "Already have an account? Sign In" else "Need an account? Sign Up",
+                                color = MutedGray,
+                                fontSize = 13.sp
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Divider(color = HairlineBorder, thickness = 1.dp)
+                        Spacer(modifier = Modifier.height(16.dp))
+
+                        // Google Sign-In Button
                         Button(
                             onClick = {
                                 isLoading = true
@@ -124,34 +217,22 @@ fun AuthScreen(onSignedIn: () -> Unit, onSkipOffline: () -> Unit) {
                                         Log.w("Auth", "Sign in cancelled", e)
                                         isLoading = false
                                     } catch (e: Exception) {
-                                        Log.e("Auth", "Sign in error", e)
-                                        errorMessage = e.localizedMessage ?: "Sign in failed"
+                                        Log.e("Auth", "Google sign in error", e)
+                                        errorMessage = "Google sign-in requires configured client ID. Use Email/Password above."
                                         isLoading = false
                                     }
                                 }
                             },
                             enabled = !isLoading,
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = PureWhite,
-                                contentColor = AmoledBlack
+                                containerColor = OffBlack,
+                                contentColor = PureWhite
                             ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(56.dp),
+                            border = BorderStroke(1.dp, HairlineBorder),
+                            modifier = Modifier.fillMaxWidth().height(50.dp),
                             shape = RoundedCornerShape(8.dp)
                         ) {
-                            if (isLoading) {
-                                CircularProgressIndicator(
-                                    color = AmoledBlack,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            } else {
-                                Text(
-                                    text = "Sign in with Google",
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
+                            Text("Sign in with Google", fontWeight = FontWeight.Bold)
                         }
 
                         Spacer(modifier = Modifier.height(16.dp))
@@ -160,18 +241,16 @@ fun AuthScreen(onSignedIn: () -> Unit, onSkipOffline: () -> Unit) {
                     Button(
                         onClick = onSkipOffline,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            containerColor = OffBlack,
                             contentColor = PureWhite
                         ),
                         border = BorderStroke(1.dp, HairlineBorder),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(56.dp),
+                        modifier = Modifier.fillMaxWidth().height(50.dp),
                         shape = RoundedCornerShape(8.dp)
                     ) {
                         Text(
                             text = "CONTINUE OFFLINE (NO SIGN-IN)",
-                            fontSize = 14.sp,
+                            fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.sp
                         )
